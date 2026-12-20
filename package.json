@@ -1,0 +1,18 @@
+{
+  "name": "familyhub",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FamilyHub — calendario familiar inteligente para Smart TV, móvil y web",
+  "workspaces": ["packages/*", "apps/web"],
+  "scripts": {
+    "dev": "npm run dev -w @familyhub/web",
+    "build": "npm run build -w @familyhub/web",
+    "start": "npm run start -w @familyhub/web",
+    "test": "npm run test -w @familyhub/core && npm run test -w @familyhub/web",
+    "test:sql": "bash supabase/tests/run.sh",
+    "test:e2e": "npm run test:e2e -w @familyhub/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "gen:holidays": "npm run gen:holidays -w @familyhub/core"
+  },
+  "engines": { "node": ">=20" }
+}

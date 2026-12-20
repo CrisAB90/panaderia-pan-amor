@@ -1,0 +1,19 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.log
+.env
+.env.local
+.env.*.local
+apps/web/test-results/
+apps/web/playwright-report/
+.DS_Store
+# Android
+apps/tv-android/.gradle/
+apps/tv-android/build/
+apps/tv-android/**/build/
+apps/tv-android/local.properties
+*.keystore
+*.jks
