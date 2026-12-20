@@ -146,6 +146,11 @@ export function formatTime(instant: Date | string, tz: string): string {
   return `${pad2(p.hour)}:${pad2(p.minute)}`;
 }
 
+/** Mayúscula sólo en la primera letra ("Sábado 20 de diciembre"). */
+export function capitalize(s: string): string {
+  return s ? s[0]!.toUpperCase() + s.slice(1) : s;
+}
+
 /** "sábado 20 de diciembre" */
 export function formatLongDate(key: DateKey): string {
   const { month, day } = parseDateKey(key);

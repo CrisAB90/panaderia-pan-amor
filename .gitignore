@@ -17,3 +17,4 @@ apps/tv-android/**/build/
 apps/tv-android/local.properties
 *.keystore
 *.jks
+next-env.d.ts
