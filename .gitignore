@@ -18,3 +18,5 @@ apps/tv-android/local.properties
 *.keystore
 *.jks
 next-env.d.ts
+*.tsbuildinfo
+.next-supabase/

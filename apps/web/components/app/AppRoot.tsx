@@ -5,6 +5,7 @@ import { useFamilyData, type DataProvider, type ProviderState, type Session } fr
 import { Actions } from '@/lib/data/actions';
 import { LocalDemoProvider } from '@/lib/data/local-provider';
 import { Avatar, DemoBanner, SyncBadge } from '../shared/ui';
+import { useServiceWorker } from '../shared/useServiceWorker';
 import AgendaTab from './AgendaTab';
 import ListsTab from './ListsTab';
 import ChoresTab from './ChoresTab';
@@ -42,6 +43,7 @@ export const useApp = () => {
 
 export default function AppRoot() {
   const data = useFamilyData('app');
+  useServiceWorker();
   const [tab, setTab] = useState<Tab>('agenda');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [pairCode, setPairCode] = useState<string | null>(null);

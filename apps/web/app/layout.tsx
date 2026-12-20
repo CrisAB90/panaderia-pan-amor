@@ -4,6 +4,8 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'FamilyHub',
   description: 'Calendario familiar inteligente para Smart TV, celular y web.',
+  manifest: '/manifest.webmanifest',
+  icons: { icon: '/icon.svg' },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#4f7df3' };
 

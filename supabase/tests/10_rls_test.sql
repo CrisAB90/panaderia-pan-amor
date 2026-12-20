@@ -103,7 +103,7 @@ do $$ begin
   raise exception 'ASSERT FALLÓ: delete permitido';
 exception when insufficient_privilege then null; end $$;
 reset role;
-select pg_temp.assert((select count(*) from public.families) = 2, 'DELETE físico bloqueado');
+select pg_temp.assert((select count(*) from public.families where name in ('Familia Pérez', 'Familia Soto')) = 2, 'DELETE físico bloqueado');
 set role authenticated;
 
 -- ---------------------------------------------------------------- Televisor

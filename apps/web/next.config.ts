@@ -12,6 +12,7 @@ const securityHeaders = [
 const config: NextConfig = {
   transpilePackages: ['@familyhub/core'],
   reactStrictMode: true,
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

@@ -11,10 +11,10 @@ export * from './provider';
 let singleton: DataProvider | null = null;
 
 /** Crea el proveedor según la configuración: Supabase si hay credenciales; si no, demo local. */
-export function getProvider(): DataProvider {
+export function getProvider(role: ClientRole): DataProvider {
   if (singleton) return singleton;
   singleton = isSupabaseConfigured()
-    ? new SupabaseProvider({ url: config.supabaseUrl, anonKey: config.supabaseAnonKey, kv: browserKV('local') })
+    ? new SupabaseProvider({ url: config.supabaseUrl, anonKey: config.supabaseAnonKey, kv: browserKV('local'), role })
     : new LocalDemoProvider({ kv: browserKV('local'), sessionKV: browserKV('session') });
   return singleton;
 }
@@ -26,7 +26,7 @@ const SERVER_STATE: ProviderState = {
 
 /** Hook principal: arranca el proveedor para el rol (tv/app) y expone su estado reactivo. */
 export function useFamilyData(role: ClientRole): ProviderState & { provider: DataProvider } {
-  const provider = useMemo(() => (typeof window === 'undefined' ? null : getProvider()), []);
+  const provider = useMemo(() => (typeof window === 'undefined' ? null : getProvider(role)), [role]);
   useEffect(() => {
     if (!provider) return;
     void provider.start(role);

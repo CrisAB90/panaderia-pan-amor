@@ -33,7 +33,7 @@ export function recordToRow(rec: Record<string, unknown>): Record<string, unknow
   return Object.fromEntries(Object.entries(rec).filter(([k, v]) => !READ_ONLY_FIELDS.has(k) && v !== undefined).map(([k, v]) => [toSnake(k), v]));
 }
 
-export interface SupabaseProviderOptions { url: string; anonKey: string; kv: KV }
+export interface SupabaseProviderOptions { url: string; anonKey: string; kv: KV; role: ClientRole }
 
 export class SupabaseProvider extends BaseProvider implements DataProvider {
   readonly mode = 'supabase' as const;
@@ -50,7 +50,8 @@ export class SupabaseProvider extends BaseProvider implements DataProvider {
   constructor(opts: SupabaseProviderOptions) {
     super(opts.kv);
     this.client = createClient(opts.url, opts.anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'familyhub.auth' },
+      // Sesión separada para TV y app: en un mismo navegador no deben compartir identidad.
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: `familyhub.auth.${opts.role}` },
       realtime: { params: { eventsPerSecond: 20 } },
     });
   }

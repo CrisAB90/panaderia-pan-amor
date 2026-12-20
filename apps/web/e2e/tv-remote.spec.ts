@@ -32,3 +32,20 @@ test('modo marco fotográfico y salida con cualquier tecla', async ({ context })
   await tv.keyboard.press('ArrowDown');
   await expect(tv.getByTestId('photo-frame')).toBeHidden();
 });
+
+test.describe('arranque sin conexión', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('el TV abre sin internet y muestra la última información sincronizada', async ({ context }) => {
+    const tv = await openTv(context);
+    const phone = await openPhone(context);
+    await pair(tv, phone);
+    await tv.evaluate(() => navigator.serviceWorker.ready);
+    await tv.reload(); // la página queda controlada por el service worker
+    await expect(tv.getByTestId('tv-today')).toBeVisible();
+    await context.setOffline(true);
+    await tv.reload();
+    await expect(tv.getByTestId('tv-today')).toBeVisible();
+    await expect(tv.getByTestId('sync-status')).toHaveAttribute('data-state', 'offline');
+    await context.setOffline(false);
+  });
+});

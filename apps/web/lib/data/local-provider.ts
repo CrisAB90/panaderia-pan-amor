@@ -136,7 +136,9 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
 
   private goOffline() {
     const snapshot = this.state.snapshot ?? this.loadCache();
-    this.setState({ snapshot }, { state: 'offline', fromCache: true, message: 'Sin conexión: mostrando la última información sincronizada.' });
+    // Arranque sin red: la sesión se conoce localmente; los datos vienen de la última copia sincronizada.
+    const session = this.state.session.kind === 'loading' ? this.computeSession(this.readDB()) : this.state.session;
+    this.setState({ session, snapshot }, { state: 'offline', fromCache: true, message: 'Sin conexión: mostrando la última información sincronizada.' });
   }
 
   private async reconnect() {

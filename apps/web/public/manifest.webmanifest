@@ -1,0 +1,11 @@
+{
+  "name": "FamilyHub",
+  "short_name": "FamilyHub",
+  "description": "Calendario familiar inteligente",
+  "lang": "es-CL",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#f6f3ee",
+  "theme_color": "#4f7df3",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

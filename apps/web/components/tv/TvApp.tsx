@@ -15,6 +15,7 @@ import { useSpatialNavigation } from '@/lib/spatial-nav';
 import { describeWeather, useWeather } from '@/lib/weather';
 import { useHolidays, useNow } from '../shared/hooks';
 import { Avatar, Avatars, DemoBanner, SyncBadge } from '../shared/ui';
+import { useServiceWorker } from '../shared/useServiceWorker';
 
 type View = 'home' | 'calendar' | 'lists' | 'chores' | 'meals' | 'settings';
 const NAV: { id: View | 'photos'; label: string; icon: string }[] = [
@@ -26,6 +27,7 @@ const NAV: { id: View | 'photos'; label: string; icon: string }[] = [
 
 export default function TvApp() {
   const data = useFamilyData('tv');
+  useServiceWorker();
   const { session, provider } = data;
   const [themeOverride, setThemeOverride] = useState<'auto' | 'light' | 'dark' | null>(null);
   const now = useNow(1000);
