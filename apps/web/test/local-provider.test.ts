@@ -30,7 +30,8 @@ async function setup() {
   await tv.startPairing('TV prueba');
   const s = tv.getState().session;
   if (s.kind !== 'pairing') throw new Error('esperaba pairing');
-  expect(await app.claimPairing(s.code)).toBe('ok');
+  const preview = await app.previewPairing(s.code);
+  expect(await app.claimPairing(preview!.confirmationId)).toBe('ok');
   const flush = () => new Promise((r) => setTimeout(r, 0));
   await flush();
   const actions = new Actions(app, () => app.getState().snapshot, () => ana.id);

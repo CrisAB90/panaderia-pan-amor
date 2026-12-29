@@ -9,9 +9,9 @@
  *   y se envían los cambios pendientes del outbox.
  */
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
-import { uuid, type Device, type FamilySnapshot, type MemberRole, type Photo } from '@familyhub/core';
+import { normalizePairingCode, uuid, type Device, type FamilySnapshot, type MemberRole, type Photo } from '@familyhub/core';
 import { BaseProvider, type OutboxOp } from './base-provider';
-import { ProviderError, type ClientRole, type Collection, type DataProvider, type Session } from './provider';
+import { ProviderError, type ClientRole, type Collection, type DataProvider, type PairingPreview, type Session } from './provider';
 import { applyUpsert } from './snapshot-ops';
 import { readJSON, type KV } from './storage';
 
@@ -410,12 +410,36 @@ export class SupabaseProvider extends BaseProvider implements DataProvider {
     const row = (data as { code: string; expires_at: string }[])[0]!;
     this.setSession({ kind: 'pairing', code: row.code, expiresAt: row.expires_at, deviceName }, null);
   }
-  async claimPairing(code: string): Promise<'ok' | 'invalid'> {
-    if (!this.familyId) throw new ProviderError('Sin familia activa');
-    const { data, error } = await this.client.rpc('claim_device_pairing', { p_code: code, p_family: this.familyId });
-    if (error) throw new ProviderError(error.message.includes('rate_limited') ? 'Demasiados intentos fallidos. Espera 15 minutos.' : error.code === '42501' ? 'Sólo un administrador puede vincular televisores.' : error.message);
-    await this.reload();
+  private pairingAdmin(): string {
+    const s = this.state.session;
+    if (s.kind !== 'member' || !['owner', 'admin'].includes(s.role) || !this.familyId || s.familyId !== this.familyId) {
+      throw new ProviderError('Sólo un administrador puede vincular televisores.', 'forbidden');
+    }
+    if (!this.isOnline) throw new ProviderError('Necesitas conexión para vincular televisores.', 'offline');
+    return this.familyId;
+  }
+  private pairingError(error: { message: string; code?: string }) {
+    return new ProviderError(error.message.includes('rate_limited') ? 'Demasiados intentos fallidos. Espera 15 minutos.'
+      : error.code === '42501' ? 'Sólo un administrador puede vincular televisores.' : error.message, error.code);
+  }
+  async previewPairing(code: string): Promise<PairingPreview | null> {
+    const family = this.pairingAdmin();
+    const { data, error } = await this.client.rpc('preview_device_pairing', { p_code: normalizePairingCode(code), p_family: family });
+    if (error) throw this.pairingError(error);
+    const row = data?.[0];
+    return row ? rowToRecord<PairingPreview>(row) : null;
+  }
+  async claimPairing(confirmationId: string): Promise<'ok' | 'invalid'> {
+    const family = this.pairingAdmin();
+    const { data, error } = await this.client.rpc('claim_device_pairing', { p_confirmation: confirmationId, p_family: family });
+    if (error) throw this.pairingError(error);
+    // El canje ya se confirmó en el servidor; un fallo de recarga no debe parecer un canje fallido.
+    if (data) void this.reload().catch(() => {});
     return data ? 'ok' : 'invalid';
+  }
+  async cancelPairing(confirmationId: string) {
+    const { error } = await this.client.rpc('cancel_device_pairing', { p_confirmation: confirmationId });
+    if (error) throw this.pairingError(error);
   }
   async revokeDevice(deviceId: string) {
     const { error } = await this.client.rpc('revoke_device', { p_device: deviceId });

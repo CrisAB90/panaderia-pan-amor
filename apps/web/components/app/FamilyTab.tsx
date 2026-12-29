@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ALL_WIDGETS, formatDate, formatTime, MEMBER_COLORS, normalizePairingCode, type Member, type MemberRole, type WidgetId } from '@familyhub/core';
+import { ALL_WIDGETS, formatPairingCode, formatDate, formatTime, MEMBER_COLORS, normalizePairingCode, type Member, type MemberRole, type WidgetId } from '@familyhub/core';
+import type { PairingPreview } from '@/lib/data/provider';
+import { useNow } from '../shared/hooks';
 import type { LocalDemoProvider } from '@/lib/data/local-provider';
 import { Avatar } from '../shared/ui';
 import { MemberStyleFields, ROLE_LABEL, useApp } from './AppRoot';
@@ -17,7 +19,7 @@ export default function FamilyTab() {
   const { snapshot, provider, isAdmin, session, me } = useApp();
   return (
     <>
-      <TvSection />
+      <TvSection key={`${session.userId ?? session.memberId}:${session.familyId}:${session.role}`} />
       <MembersSection />
       {isAdmin && <InviteSection />}
       {isAdmin && <DashboardSection />}
@@ -47,6 +49,31 @@ function TvSection() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'danger'; text: string } | null>(null);
   const [scanning, setScanning] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [preview, setPreview] = useState<PairingPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  const pending = useRef<PairingPreview | null>(null);
+  const active = useRef(true);
+  const confirmationRef = useRef<HTMLElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hadPreview = useRef(false);
+  const now = useNow(1000);
+  const expired = !!preview && Date.parse(preview.expiresAt) <= now.getTime();
+
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      if (pending.current) void provider.cancelPairing(pending.current.confirmationId).catch(() => {});
+    };
+  }, [provider]);
+
+  useEffect(() => {
+    if (busy) return; // Esperar a que el campo deje de estar deshabilitado.
+    if (preview) confirmationRef.current?.focus();
+    else if (hadPreview.current) inputRef.current?.focus();
+    hadPreview.current = !!preview;
+  }, [preview, busy]);
 
   useEffect(() => { if (pairCode) setCode(pairCode); }, [pairCode]);
 
@@ -54,34 +81,66 @@ function TvSection() {
     if (!scanning) return;
     const W = window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => BarcodeDetectorLike };
     if (!W.BarcodeDetector) { setMsg({ kind: 'danger', text: 'Este navegador no puede leer QR. Escanéalo con la cámara del teléfono o escribe el código.' }); setScanning(false); return; }
+    let disposed = false;
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
     const det = new W.BarcodeDetector({ formats: ['qr_code'] });
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then((s) => {
+      if (disposed) { s.getTracks().forEach((t) => t.stop()); return; }
       stream = s;
       if (videoRef.current) { videoRef.current.srcObject = s; void videoRef.current.play(); }
       timer = setInterval(async () => {
         if (!videoRef.current) return;
         const r = await det.detect(videoRef.current).catch(() => []);
         const raw = r[0]?.rawValue;
-        if (raw) {
+        if (raw && !disposed) {
           const m = /[?&]pair=([A-Za-z0-9-]+)/.exec(raw);
           setCode(normalizePairingCode(m ? m[1]! : raw));
           setScanning(false);
         }
       }, 400);
     }).catch(() => { setMsg({ kind: 'danger', text: 'No se pudo acceder a la cámara.' }); setScanning(false); });
-    return () => { if (timer) clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()); };
+    return () => { disposed = true; if (timer) clearInterval(timer); stream?.getTracks().forEach((t) => t.stop()); };
   }, [scanning]);
 
-  const claim = async () => {
+  const invalidMessage = () => setMsg({ kind: 'danger', text: 'Código inválido o expirado. Revisa el código que aparece en el televisor.' });
+  const perform = async (action: () => Promise<void>) => {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
     setMsg(null);
-    await run(async () => {
-      const r = await provider.claimPairing(code);
-      if (r === 'ok') { setMsg({ kind: 'ok', text: '¡Televisor vinculado! Ya muestra la información de la familia.' }); setCode(''); setPairCode(null); toast('Televisor vinculado'); }
-      else setMsg({ kind: 'danger', text: 'Código inválido o expirado. Revisa el código que aparece en el televisor.' });
-    });
+    try { await run(action); }
+    finally { locked.current = false; if (active.current) setBusy(false); }
   };
+  const identify = () => perform(async () => {
+    setScanning(false);
+    const result = await provider.previewPairing(code);
+    if (!active.current) {
+      if (result) await provider.cancelPairing(result.confirmationId);
+      return;
+    }
+    pending.current = result;
+    setPreview(result);
+    if (!result) invalidMessage();
+  });
+  const claim = () => perform(async () => {
+    if (!preview) return;
+    const result = await provider.claimPairing(preview.confirmationId);
+    pending.current = null;
+    if (!active.current) return;
+    setPreview(null);
+    if (result === 'ok') {
+      setMsg({ kind: 'ok', text: '¡Televisor vinculado! Ya muestra la información de la familia.' });
+      setCode(''); setPairCode(null); toast('Televisor vinculado');
+    } else invalidMessage();
+  });
+  const cancel = () => perform(async () => {
+    if (preview) await provider.cancelPairing(preview.confirmationId);
+    pending.current = null;
+    if (!active.current) return;
+    setPreview(null); setCode(''); setPairCode(null);
+    setMsg({ kind: 'ok', text: 'Vinculación cancelada. No se autorizó el televisor.' });
+  });
   const online = (iso?: string | null) => !!iso && Date.now() - Date.parse(iso) < 2 * 60_000;
   const tz = snapshot.family.timezone;
 
@@ -92,12 +151,32 @@ function TvSection() {
         <>
           <p className="muted" style={{ margin: 0 }}>Abre FamilyHub en el televisor y escanea el QR o ingresa el código que aparece en pantalla.</p>
           <div className="row nowrap">
-            <input className="input grow" value={code} onChange={(e) => setCode(normalizePairingCode(e.target.value))} placeholder="Código de 8 caracteres" maxLength={9} data-testid="pair-code-input" autoCapitalize="characters" />
-            <button className="btn primary" onClick={() => void claim()} disabled={normalizePairingCode(code).length !== 8} data-testid="pair-submit">Vincular</button>
+            <input ref={inputRef} className="input grow" value={code} disabled={busy || !!preview} aria-label="Código del televisor" onChange={(e) => setCode(normalizePairingCode(e.target.value))} placeholder="Código de 8 caracteres" maxLength={9} data-testid="pair-code-input" autoCapitalize="characters" />
+            <button className="btn primary" onClick={() => void identify()} disabled={busy || !!preview || normalizePairingCode(code).length !== 8} data-testid="pair-submit">Identificar televisor</button>
           </div>
-          <button className="btn small" onClick={() => setScanning(!scanning)}>{scanning ? 'Cancelar escaneo' : '📷 Escanear QR'}</button>
+          <button className="btn small" disabled={busy || !!preview} onClick={() => setScanning(!scanning)}>{scanning ? 'Cancelar escaneo' : '📷 Escanear QR'}</button>
           {scanning && <video ref={videoRef} muted playsInline style={{ width: '100%', borderRadius: '0.8rem', background: '#000' }} />}
-          {msg && <div className={`alert ${msg.kind}`} data-testid="pair-msg">{msg.text}</div>}
+          {preview && (
+            <section ref={confirmationRef} tabIndex={-1} role="dialog" onKeyDown={(e) => {
+              if (e.key === 'Escape') { e.preventDefault(); void cancel(); }
+            }} aria-labelledby="pair-confirm-title" data-testid="pair-confirmation" className="panel">
+              <h3 id="pair-confirm-title">¿Vincular este televisor?</h3>
+              <dl>
+                <dt>Televisor</dt><dd data-testid="pair-device-name">{preview.deviceName}</dd>
+                <dt>Plataforma</dt><dd>{{ android_tv: 'Android TV', google_tv: 'Google TV', web_tv: 'Navegador web', other: 'Otra' }[preview.platform]}</dd>
+                <dt>Código en pantalla</dt><dd>{formatPairingCode(preview.code)}</dd>
+                <dt>Familia</dt><dd>{snapshot.family.name}</dd>
+                <dt>Vence</dt><dd>{formatDate(preview.expiresAt, tz)} {formatTime(preview.expiresAt, tz)}</dd>
+              </dl>
+              <p>Comprueba que el nombre y el código coincidan con tu televisor. Al confirmar podrá mostrar la información compartida de esta familia.</p>
+              {expired && <p role="alert">La solicitud expiró. Cancela e ingresa el nuevo código del televisor.</p>}
+              <div className="row">
+                <button className="btn" data-testid="pair-cancel" disabled={busy} onClick={() => void cancel()}>Cancelar</button>
+                <button className="btn primary" data-testid="pair-confirm" disabled={busy || expired} onClick={() => void claim()}>Confirmar vinculación</button>
+              </div>
+            </section>
+          )}
+          {msg && <div role="status" className={`alert ${msg.kind}`} data-testid="pair-msg">{msg.text}</div>}
         </>
       ) : <p className="muted" style={{ margin: 0 }}>Sólo un administrador puede vincular o revocar televisores.</p>}
       <ul className="list">

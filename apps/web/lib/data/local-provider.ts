@@ -13,11 +13,11 @@ import {
 } from '@familyhub/core';
 import { BaseProvider, type OutboxOp } from './base-provider';
 import { createDemoDB } from './demo-seed';
-import { COLLECTION_KEYS, ProviderError, type ClientRole, type Collection, type DataProvider, type Session } from './provider';
+import { COLLECTION_KEYS, ProviderError, type ClientRole, type Collection, type DataProvider, type PairingPreview, type Session } from './provider';
 import { readJSON, type KV } from './storage';
 
 export interface DemoDevice extends Device { deviceKey: string }
-export interface DemoPairing { code: string; deviceKey: string; deviceName: string; expiresAt: string; claimedAt?: string | null }
+export interface DemoPairing { id: string; code: string; deviceKey: string; deviceName: string; expiresAt: string; claimedAt?: string | null }
 
 export interface DemoDB {
   version: 1;
@@ -57,6 +57,7 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
   private sessionKV: KV;
   private channel: LocalProviderOptions['channel'];
   private now: () => Date;
+  private confirmations = new Map<string, PairingPreview & { memberId: string; familyId: string }>();
   private timers: ReturnType<typeof setInterval>[] = [];
   private onStorage = (e: StorageEvent) => { if (e.key === DB_KEY) this.onRemoteChange(); };
 
@@ -88,6 +89,7 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
 
   /** Reinicia la demo con datos de ejemplo nuevos. */
   resetDemo() {
+    this.confirmations.clear();
     this.kv.remove(DB_KEY);
     this.clearCache();
     this.sessionKV.remove(MEMBER_KEY);
@@ -117,6 +119,7 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
   }
 
   stop() {
+    this.confirmations.clear();
     this.timers.forEach(clearInterval);
     this.timers = [];
     if (this.channel) this.channel.onmessage = null;
@@ -165,7 +168,7 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
       const key = this.deviceKey;
       const dev = db.devices.find((d) => d.deviceKey === key && !d.revokedAt);
       if (dev) return { kind: 'device', familyId: dev.familyId, deviceId: dev.id, deviceName: dev.name };
-      const p = db.pairings.find((x) => x.deviceKey === key && !x.claimedAt && Date.parse(x.expiresAt) > this.now().getTime());
+      const p = db.pairings.find((x) => x.id && x.deviceKey === key && !x.claimedAt && Date.parse(x.expiresAt) > this.now().getTime());
       if (p) return { kind: 'pairing', code: p.code, expiresAt: p.expiresAt, deviceName: p.deviceName };
       return { kind: 'signed-out' };
     }
@@ -301,10 +304,12 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
     return this.readDB().members.filter((m) => !m.deletedAt).sort((a, b) => a.position - b.position);
   }
   async signInDemo(memberId: string) {
+    this.confirmations.clear();
     this.sessionKV.set(MEMBER_KEY, memberId);
     await this.refresh();
   }
   async signOut() {
+    this.confirmations.clear();
     this.sessionKV.remove(MEMBER_KEY);
     this.clearCache();
     await this.refresh();
@@ -321,21 +326,54 @@ export class LocalDemoProvider extends BaseProvider implements DataProvider {
     const code = pairingCode();
     this.writeDB((db) => {
       db.pairings = db.pairings.filter((p) => p.deviceKey !== key && Date.parse(p.expiresAt) > this.now().getTime());
-      db.pairings.push({ code, deviceKey: key, deviceName, expiresAt: new Date(this.now().getTime() + PAIRING_TTL_MS).toISOString() });
+      db.pairings.push({ id: uuid(), code, deviceKey: key, deviceName, expiresAt: new Date(this.now().getTime() + PAIRING_TTL_MS).toISOString() });
     });
     await this.refresh();
   }
 
-  async claimPairing(input: string): Promise<'ok' | 'invalid'> {
-    const s = this.state.session;
-    if (s.kind !== 'member' || (s.role !== 'owner' && s.role !== 'admin')) {
+  private pairingAdmin() {
+    if (!this.isOnline) throw new ProviderError('Necesitas conexión para vincular televisores.', 'offline');
+    const db = this.readDB();
+    const member = this.role === 'app'
+      ? db.members.find((m) => m.id === this.sessionKV.get(MEMBER_KEY) && !m.deletedAt && m.familyId === db.family.id)
+      : null;
+    if (!member || !['owner', 'admin'].includes(member.role)) {
       throw new ProviderError('Sólo un administrador de la familia puede vincular televisores.', 'forbidden');
     }
+    return { member, db };
+  }
+
+  async previewPairing(input: string): Promise<PairingPreview | null> {
+    const { member, db } = this.pairingAdmin();
     const code = normalizePairingCode(input);
+    const p = db.pairings.find((x) => x.id && x.code === code && !x.claimedAt && Date.parse(x.expiresAt) > this.now().getTime());
+    if (!p) return null;
+    // Sustituye confirmaciones anteriores para esta solicitud, sin consumir el QR.
+    for (const [id, c] of this.confirmations) {
+      if (c.pairingId === p.id || Date.parse(c.expiresAt) <= this.now().getTime()) this.confirmations.delete(id);
+    }
+    const preview: PairingPreview = {
+      confirmationId: uuid(), pairingId: p.id, code: p.code,
+      deviceName: p.deviceName, platform: 'web_tv', expiresAt: p.expiresAt,
+    };
+    this.confirmations.set(preview.confirmationId, { ...preview, memberId: member.id, familyId: member.familyId });
+    return preview;
+  }
+
+  async cancelPairing(confirmationId: string) {
+    this.confirmations.delete(confirmationId);
+  }
+
+  async claimPairing(confirmationId: string): Promise<'ok' | 'invalid'> {
+    const { member } = this.pairingAdmin();
+    const confirmation = this.confirmations.get(confirmationId);
+    this.confirmations.delete(confirmationId);
+    if (!confirmation || confirmation.memberId !== member.id || confirmation.familyId !== member.familyId ||
+        Date.parse(confirmation.expiresAt) <= this.now().getTime()) return 'invalid';
     let ok = false;
     this.writeDB((db) => {
-      const p = db.pairings.find((x) => x.code === code && !x.claimedAt && Date.parse(x.expiresAt) > this.now().getTime());
-      if (!p) return;
+      const p = db.pairings.find((x) => x.id === confirmation.pairingId && !x.claimedAt && Date.parse(x.expiresAt) > this.now().getTime());
+      if (!p || p.deviceName !== confirmation.deviceName) return;
       ok = true;
       p.claimedAt = this.now().toISOString();
       const existing = db.devices.find((d) => d.deviceKey === p.deviceKey);

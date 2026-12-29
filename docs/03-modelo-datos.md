@@ -83,7 +83,9 @@ erDiagram
 | `create_invitation(family, email?, role)` | admin | Devuelve el token una sola vez; se guarda su SHA-256. |
 | `accept_invitation(token, display_name, color, avatar)` | persona autenticada | Un uso, 7 días. |
 | `start_device_pairing(device_name, platform)` | TV (anónimo) | Código de 8 caracteres, 10 min. Máx. 10/h. |
-| `claim_device_pairing(code, family)` | admin | Vincula; `NULL` si inválido (y registra el intento). |
+| `preview_device_pairing(code, family)` | admin | Identifica sin vincular. Devuelve confirmación temporal ligada a usuario, familia y solicitud. |
+| `claim_device_pairing(confirmation, family)` | admin | Revalida permisos, identidad, vencimiento y uso único; vincula o devuelve `NULL`. |
+| `cancel_device_pairing(confirmation)` | usuario emisor | Descarta su confirmación. No consume el QR ni crea dispositivos. |
 | `revoke_device(device)` | admin | Corta el acceso de inmediato. |
 | `device_heartbeat()` | TV | Actualiza `last_seen_at` ("en línea"). |
 | `device_toggle_list_item(item, checked)` | TV o integrante | Marca ítems sin dar permiso de escritura general al TV. |

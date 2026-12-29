@@ -97,7 +97,10 @@ sequenceDiagram
   TV->>DB: start_device_pairing("TV cocina")
   DB-->>TV: código ABCD-EFGH (10 min, un uso)
   TV->>TV: muestra código + QR (https://…/app?pair=ABCDEFGH)
-  PH->>DB: claim_device_pairing(código, familia)  [requiere rol admin]
+  PH->>DB: preview_device_pairing(código, familia)
+  DB-->>PH: nombre, plataforma, vencimiento y confirmación temporal
+  Note over PH: Administrador revisa identidad y confirma
+  PH->>DB: claim_device_pairing(confirmación, familia)
   DB-->>PH: device_id
   DB--)TV: devices (Realtime / sondeo cada 3 s)
   TV->>DB: carga instantánea familiar (RLS: dispositivo activo)

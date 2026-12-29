@@ -96,6 +96,8 @@ function PairingScreen({ data }: { data: ProviderState & { provider: DataProvide
           <li>Escanea el código QR o entra a <b>Familia → Vincular televisor</b>.</li>
           <li>Ingresa el código:</li>
         </ol>
+        <p data-testid="pairing-device-name">{s.deviceName} · Navegador web</p>
+        <p>En el teléfono, comprueba este nombre y código antes de confirmar la vinculación.</p>
         <div className="code" data-testid="pairing-code" data-code={s.code}>{formatPairingCode(s.code)}</div>
         <p className="muted" style={{ fontSize: '1.3em' }}>
           El código vence en {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')} y sólo puede usarse una vez.
