@@ -11,6 +11,7 @@
     "test": "npm run test -w @familyhub/core && npm run test -w @familyhub/web",
     "test:sql": "bash supabase/tests/run.sh",
     "test:e2e": "npm run test:e2e -w @familyhub/web",
+    "test:e2e:supabase": "node scripts/e2e-supabase.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "gen:holidays": "npm run gen:holidays -w @familyhub/core"
   },

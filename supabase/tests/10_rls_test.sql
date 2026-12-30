@@ -94,7 +94,7 @@ do $$ begin
 exception when insufficient_privilege then null; end $$;
 -- Zoe no puede reclamar TVs para la familia A
 do $$ begin
-  perform public.claim_device_pairing('AAAAAAAA', (select v::uuid from ctx where k='famA'));
+  perform public.preview_device_pairing('AAAAAAAA', (select v::uuid from ctx where k='famA'));
   raise exception 'ASSERT FALLÓ: reclamo sin ser admin';
 exception when insufficient_privilege then null; end $$;
 -- Sin DELETE físico
@@ -114,11 +114,12 @@ select pg_temp.assert((select count(*) from public.events) = 0, 'TV sin vincular
 
 -- Código erróneo => null y registra intento fallido
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
-select pg_temp.assert(public.claim_device_pairing('ZZZZZZZZ', (select v::uuid from ctx where k='famA')) is null, 'código inválido');
-insert into ctx select 'dev', public.claim_device_pairing((select v from ctx where k='code'), (select v::uuid from ctx where k='famA'))::text;
+select pg_temp.assert((select count(*) from public.preview_device_pairing('ZZZZZZZZ', (select v::uuid from ctx where k='famA'))) = 0, 'código inválido');
+insert into ctx select 'confirmation', confirmation_id::text from public.preview_device_pairing((select v from ctx where k='code'), (select v::uuid from ctx where k='famA'));
+insert into ctx select 'dev', public.claim_device_pairing((select v::uuid from ctx where k='confirmation'), (select v::uuid from ctx where k='famA'))::text;
 select pg_temp.assert((select v from ctx where k='dev') is not null, 'vinculación correcta');
 -- El código no se puede reutilizar
-select pg_temp.assert(public.claim_device_pairing((select v from ctx where k='code'), (select v::uuid from ctx where k='famA')) is null, 'código de un solo uso');
+select pg_temp.assert(public.claim_device_pairing((select v::uuid from ctx where k='confirmation'), (select v::uuid from ctx where k='famA')) is null, 'código de un solo uso');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', false);
 select pg_temp.assert((select count(*) from public.events) = 1, 'TV ve sólo el evento familiar (no el privado)');

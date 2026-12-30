@@ -1,4 +1,4 @@
-import type { FamilySnapshot, Member, MemberRole } from '@familyhub/core';
+import type { DevicePlatform, FamilySnapshot, Member, MemberRole } from '@familyhub/core';
 
 /** Colecciones sincronizadas (nombres del dominio; el adaptador de Supabase las traduce a tablas). */
 export type Collection =
@@ -38,6 +38,16 @@ export interface ProviderState {
 export type ProviderMode = 'demo-local' | 'supabase';
 export type ClientRole = 'tv' | 'app';
 
+/** Identidad informativa; confirmationId es temporal, ligado a sesión y familia. */
+export interface PairingPreview {
+  confirmationId: string;
+  pairingId: string;
+  code: string;
+  deviceName: string;
+  platform: DevicePlatform;
+  expiresAt: string;
+}
+
 export interface DataProvider {
   readonly mode: ProviderMode;
   getState(): ProviderState;
@@ -57,7 +67,9 @@ export interface DataProvider {
 
   // Televisores
   startPairing(deviceName: string): Promise<void>;
-  claimPairing(code: string): Promise<'ok' | 'invalid'>;
+  previewPairing(code: string): Promise<PairingPreview | null>;
+  claimPairing(confirmationId: string): Promise<'ok' | 'invalid'>;
+  cancelPairing(confirmationId: string): Promise<void>;
   revokeDevice(deviceId: string): Promise<void>;
   unpairThisDevice(): Promise<void>;
 

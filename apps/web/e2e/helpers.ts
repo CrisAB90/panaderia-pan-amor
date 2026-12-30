@@ -24,6 +24,9 @@ export async function pair(tv: Page, phone: Page) {
   await phone.getByTestId('tab-family').click();
   await phone.getByTestId('pair-code-input').fill(code!);
   await phone.getByTestId('pair-submit').click();
+  await expect(phone.getByTestId('pair-confirmation')).toContainText('Televisor de la cocina');
+  await expect(tv.getByTestId('pairing-screen')).toBeVisible();
+  await phone.getByTestId('pair-confirm').click();
   await expect(phone.getByTestId('pair-msg')).toContainText('vinculado');
   await expect(tv.getByTestId('tv-today')).toBeVisible();
 }

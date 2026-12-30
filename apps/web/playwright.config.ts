@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 export default defineConfig({
   testDir: './e2e',
-  testIgnore: /supabase\.spec\.ts/, // requiere Supabase real: ver playwright.supabase.config.ts
+  testIgnore: /supabase\.spec\.ts$/, // incluye pairing.supabase.spec.ts; requiere el runner aislado
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: true,

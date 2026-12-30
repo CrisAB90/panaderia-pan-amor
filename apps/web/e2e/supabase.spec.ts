@@ -1,35 +1,23 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { test, expect } from './supabase-fixtures';
 
-/** Dos dispositivos reales = dos contextos de navegador sin almacenamiento compartido. */
-async function device(browser: Browser, w: number, h: number): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: 'es-CL', timezoneId: 'America/Santiago' });
-  const p = await ctx.newPage();
-  p.on('dialog', (d) => void d.accept());
-  return p;
-}
-
-test('Supabase real: registro, familia, vinculación de TV, Realtime y revocación', async ({ browser }) => {
-  const email = `e2e-${Date.now()}@example.com`;
-  const phone = await device(browser, 390, 844);
-  await phone.goto('/app');
-  await phone.getByRole('button', { name: '¿No tienes cuenta? Crear una' }).click();
-  await phone.getByLabel('Correo').fill(email);
-  await phone.getByLabel('Contraseña').fill('clave-segura-123');
-  await phone.getByRole('button', { name: 'Crear cuenta' }).click();
+test('Supabase real: registro, familia, vinculación de TV, Realtime y revocación', async ({ lab }) => {
+  const owner = await lab.account(); // Registro real en Auth local, sin correo externo.
+  const phone = await lab.phone(owner);
 
   await phone.getByLabel('Tu nombre').fill('Carla');
   await phone.getByLabel('Nombre de la familia').fill('Familia E2E');
   await phone.getByRole('button', { name: 'Crear familia' }).click();
   await expect(phone.getByTestId('tab-agenda')).toBeVisible();
 
-  const tv = await device(browser, 1920, 1080);
-  await tv.goto('/tv');
-  await expect(tv.getByTestId('pairing-code')).toBeVisible();
+  const tv = await lab.tv();
   const code = await tv.getByTestId('pairing-code').getAttribute('data-code');
 
   await phone.getByTestId('tab-family').click();
   await phone.getByTestId('pair-code-input').fill(code!);
   await phone.getByTestId('pair-submit').click();
+  await expect(phone.getByTestId('pair-confirmation')).toContainText('Televisor de la cocina');
+  await expect(tv.getByTestId('pairing-screen')).toBeVisible();
+  await phone.getByTestId('pair-confirm').click();
   await expect(phone.getByTestId('pair-msg')).toContainText('vinculado');
   await expect(tv.getByTestId('tv-today')).toBeVisible();
 
