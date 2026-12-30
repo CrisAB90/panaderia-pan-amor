@@ -51,3 +51,5 @@ La validación SQL local usa PostgreSQL 19 con el sustituto mínimo de Auth que 
 En este entorno las E2E se ejecutaron con Chromium headless y una configuración temporal que liga el servidor a `127.0.0.1`, debido a restricciones del entorno. Esa configuración y las herramientas auxiliares de PostgreSQL no forman parte del código entregado.
 
 Resultados del 29 de diciembre de 2026: comprobación de tipos y compilación correctas; 76 pruebas unitarias, 18 pruebas de navegador demo y las dos suites SQL correctas.
+
+Ampliación de cobertura Supabase del mismo día: ver [10-e2e-supabase.md](10-e2e-supabase.md) para los casos nuevos, el ejecutor desechable y la separación entre resultados comprobados y pendientes.

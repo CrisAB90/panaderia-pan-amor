@@ -16,3 +16,11 @@ supabase db reset   # recrea la base local
 ```
 
 Modelo de datos y permisos: [docs/03-modelo-datos.md](../docs/03-modelo-datos.md).
+
+Para las E2E de confirmación de TV, con Docker, Supabase CLI, `psql` y Chromium de Playwright instalados:
+
+```bash
+npm run test:e2e:supabase
+```
+
+El ejecutor usa otro proyecto local y los puertos 55320–55329, aplica las migraciones sólo allí y elimina sus contenedores/volúmenes al terminar. No usa `db reset`, `db push`, `link` ni credenciales remotas. Casos, requisitos y resultados: [docs/10-e2e-supabase.md](../docs/10-e2e-supabase.md).
